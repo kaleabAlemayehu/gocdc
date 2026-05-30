@@ -14,9 +14,10 @@ type KafkaSink struct {
 
 func NewKafkaSink(cfg KafkaConfig) *KafkaSink {
 	w := &kafka.Writer{
-		Addr:     kafka.TCP(cfg.Brokers...),
-		Topic:    cfg.Topic,
-		Balancer: &kafka.LeastBytes{},
+		Addr:                   kafka.TCP(cfg.Brokers...),
+		Topic:                  cfg.Topic,
+		Balancer:               &kafka.LeastBytes{},
+		AllowAutoTopicCreation: true,
 	}
 	return &KafkaSink{
 		writer: w,

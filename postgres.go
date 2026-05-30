@@ -3,7 +3,7 @@ package gocdc
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pglogrepl"
@@ -42,7 +42,12 @@ func (s *PostgresSource) InitReplication(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("IdentifySystem failed: %w", err)
 	}
-	log.Printf("SystemID: %s, Timeline: %d, XLogPos: %s, DBName: %s", sysident.SystemID, sysident.Timeline, sysident.XLogPos, sysident.DBName)
+	slog.Info("Identified system",
+		slog.String("system_id", sysident.SystemID),
+		slog.Int64("timeline", int64(sysident.Timeline)),
+		slog.String("xlog_pos", sysident.XLogPos.String()),
+		slog.String("dbname", sysident.DBName),
+	)
 
 	s.clientXLogPos = sysident.XLogPos
 
@@ -52,7 +57,7 @@ func (s *PostgresSource) InitReplication(ctx context.Context) error {
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "42710" {
 			// Slot already exists, ignore
-			log.Printf("Replication slot %s already exists", s.config.SlotName)
+			slog.Info("Replication slot already exists", slog.String("slot_name", s.config.SlotName))
 		} else {
 			return fmt.Errorf("CreateReplicationSlot failed: %w", err)
 		}
@@ -104,7 +109,7 @@ func (s *PostgresSource) StartStreaming(ctx context.Context, events chan<- Chang
 
 		msg, ok := rawMsg.(*pgproto3.CopyData)
 		if !ok {
-			log.Printf("Received unexpected message: %T\n", rawMsg)
+			slog.Warn("Received unexpected message", slog.String("type", fmt.Sprintf("%T", rawMsg)))
 			continue
 		}
 
@@ -112,7 +117,7 @@ func (s *PostgresSource) StartStreaming(ctx context.Context, events chan<- Chang
 		case pglogrepl.PrimaryKeepaliveMessageByteID:
 			pkm, err := pglogrepl.ParsePrimaryKeepaliveMessage(msg.Data[1:])
 			if err != nil {
-				log.Printf("ParsePrimaryKeepaliveMessage failed: %s", err)
+				slog.Error("ParsePrimaryKeepaliveMessage failed", "error", err)
 				continue
 			}
 			if pkm.ReplyRequested {
@@ -122,13 +127,13 @@ func (s *PostgresSource) StartStreaming(ctx context.Context, events chan<- Chang
 		case pglogrepl.XLogDataByteID:
 			xld, err := pglogrepl.ParseXLogData(msg.Data[1:])
 			if err != nil {
-				log.Printf("ParseXLogData failed: %s", err)
+				slog.Error("ParseXLogData failed", "error", err)
 				continue
 			}
 
 			logicalMsg, err := pglogrepl.Parse(xld.WALData)
 			if err != nil {
-				log.Printf("Parse logical replication message failed: %s", err)
+				slog.Error("Parse logical replication message failed", "error", err)
 				continue
 			}
 

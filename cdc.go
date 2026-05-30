@@ -3,7 +3,7 @@ package gocdc
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 )
 
 // Engine is the main coordinator for the CDC process.
@@ -24,7 +24,7 @@ func NewEngine(cfg Config) *Engine {
 
 // Start begins the CDC process. It blocks until the context is canceled or an error occurs.
 func (e *Engine) Start(ctx context.Context) error {
-	log.Println("Starting CDC Engine...")
+	slog.Info("Starting CDC Engine...")
 
 	// Connect to Postgres
 	err := e.source.Connect(ctx)
@@ -41,7 +41,7 @@ func (e *Engine) Start(ctx context.Context) error {
 
 	defer func() {
 		if err := e.sink.Close(); err != nil {
-			log.Printf("Error closing Kafka sink: %v", err)
+			slog.Error("Error closing Kafka sink", "error", err)
 		}
 	}()
 
@@ -53,12 +53,12 @@ func (e *Engine) Start(ctx context.Context) error {
 		errChan <- e.source.StartStreaming(ctx, events)
 	}()
 
-	log.Println("CDC Engine started successfully, streaming events...")
+	slog.Info("CDC Engine started successfully, streaming events...")
 
 	for {
 		select {
 		case <-ctx.Done():
-			log.Println("CDC Engine stopping due to context cancellation...")
+			slog.Info("CDC Engine stopping due to context cancellation...")
 			return nil
 		case err := <-errChan:
 			if err != nil {
@@ -74,7 +74,13 @@ func (e *Engine) Start(ctx context.Context) error {
 			// Acknowledge LSN back to source so replication slot can advance
 			e.source.AckLSN(event.LSN)
 
-			log.Printf("Processed event: %s on %s.%s (LSN: %d)", event.Operation, event.Schema, event.Table, event.LSN)
+			slog.Info("Processed event",
+				slog.String("operation", event.Operation),
+				slog.String("schema", event.Schema),
+				slog.String("table", event.Table),
+				slog.Uint64("lsn", event.LSN),
+				slog.Any("data", event.Data),
+			)
 		}
 	}
 }

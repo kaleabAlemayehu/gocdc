@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,6 +12,10 @@ import (
 )
 
 func main() {
+	// Initialize a default structured JSON logger
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
 	// Configure the CDC engine via code
 	cfg := gocdc.Config{
 		Postgres: gocdc.PostgresConfig{
@@ -37,12 +41,13 @@ func main() {
 		sigChan := make(chan os.Signal, 1)
 		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 		<-sigChan
-		log.Println("Interrupt received, shutting down...")
+		slog.Info("Interrupt received, shutting down...")
 		cancel()
 	}()
 
 	// Start the engine (this is a blocking call)
 	if err := engine.Start(ctx); err != nil {
-		log.Fatalf("CDC engine failed: %v", err)
+		slog.Error("CDC engine failed", "error", err)
+		os.Exit(1)
 	}
 }

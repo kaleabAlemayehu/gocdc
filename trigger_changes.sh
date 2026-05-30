@@ -1,4 +1,7 @@
 #!/bin/bash
+echo "Pre-creating Kafka topic 'cdc_events' if it doesn't exist..."
+docker exec -i gocdc_kafka /opt/kafka/bin/kafka-topics.sh --create --topic cdc_events --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1 2>/dev/null || true
+
 echo "Initializing/Checking PostgreSQL Schema..."
 docker exec -i gocdc_postgres psql -U postgres -d postgres < init.sql
 
